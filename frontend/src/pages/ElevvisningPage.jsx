@@ -188,7 +188,7 @@ function ElevvisningPage() {
             setNyttFagData({ faggruppe_navn: '', fagnavn: '', lærer: '' });
             fetchElevData(id);
         } else {
-            setError('Kunne ikke legge til fag.');
+            setError(result?.error || 'Kunne ikke legge til fag.');
         }
     };
     const handleSelectFagForDeletion = (fagId) => {

@@ -7,6 +7,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import AutocompleteSearch from '../components/AutocompleteSearch';
 import ExportRoomModal from '../components/ExportRoomModal';
+import EditFaggruppeModal from '../components/EditFaggruppeModal';
 import './FaggruppeVisningPage.css';
 
 function FaggruppeVisningPage() {
@@ -21,6 +22,7 @@ function FaggruppeVisningPage() {
     const [error, setError] = useState('');
     const [message, setMessage] = useState('');
     const [exportFormat, setExportFormat] = useState(null); // 'excel' | 'pdf' | null
+    const [isRenameModalOpen, setIsRenameModalOpen] = useState(false);
     
     const fetchEleverData = async (faggruppe) => {
         if (!faggruppe) { setLoading(false); return; }
@@ -174,8 +176,27 @@ function FaggruppeVisningPage() {
             navigate(`/elev/${elevId}`);
         }
     };
-    
+
     const aktivFaggruppeNavn = faggruppeFraUrl ? decodeURIComponent(faggruppeFraUrl) : '';
+    const isExactMatch = elever.length > 0 && elever.every(e => e.faggruppe_navn === aktivFaggruppeNavn);
+
+    const handleRenameFaggruppe = async ({ faggruppe_navn: nyttNavn }) => {
+        setIsRenameModalOpen(false);
+        if (!nyttNavn || nyttNavn === aktivFaggruppeNavn) return;
+        setError('');
+        setMessage('');
+
+        const result = await window.api.sendRequest({
+            method: 'PUT',
+            endpoint: '/api/faggrupper/rename',
+            body: { oldName: aktivFaggruppeNavn, newName: nyttNavn },
+        });
+        if (result && result.success) {
+            navigateToFaggruppe(nyttNavn);
+        } else {
+            setError(result?.error || 'Kunne ikke endre faggruppenavn.');
+        }
+    };
 
     return (
         <div className="faggruppe-container">
@@ -205,6 +226,9 @@ function FaggruppeVisningPage() {
                             <p><strong>FAGLÆRER:</strong> {lærer}</p>
                         </div>
                         <div className="button-group">
+                            {isExactMatch && (
+                                <button onClick={() => setIsRenameModalOpen(true)}>Endre navn</button>
+                            )}
                             <button onClick={() => openExportModal('excel')}>Eksporter til Excel</button>
                             <button onClick={() => openExportModal('pdf')}>Eksporter til PDF</button>
                             <button onClick={() => navigate('/')}>Tilbake</button>
@@ -238,6 +262,14 @@ function FaggruppeVisningPage() {
                 onConfirm={handleConfirmExport}
                 initialRoom={rom}
                 format={exportFormat}
+            />
+
+            <EditFaggruppeModal
+                isOpen={isRenameModalOpen}
+                onClose={() => setIsRenameModalOpen(false)}
+                onSave={handleRenameFaggruppe}
+                title="Endre faggruppenavn"
+                initialFaggruppe={aktivFaggruppeNavn}
             />
         </div>
     );

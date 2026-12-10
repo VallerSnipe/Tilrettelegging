@@ -163,6 +163,7 @@ app.whenReady().then(() => {
                 if (tilretteleggingMatch) return dbHandler.deleteTilrettelegging(tilretteleggingMatch[1]);
                 if (endpoint === '/api/database/all-data') return dbHandler.clearAllData();
             } if (method === 'PUT') {
+                if (endpoint === '/api/faggrupper/rename') return dbHandler.renameFaggruppe(body || {});
                 if (tilretteleggingMatch) return dbHandler.updateTilrettelegging(tilretteleggingMatch[1], body);
                 if (elevByIdMatch) return dbHandler.updateElev(elevByIdMatch[1], body);
             }

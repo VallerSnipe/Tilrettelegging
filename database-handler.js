@@ -95,7 +95,17 @@ module.exports = function(db) {
         },
         addTilrettelegging(data) {
             try {
-                const { elev_id, faggruppe_navn, fagnavn, lærer } = data;
+                const elev_id = data?.elev_id;
+                const faggruppe_navn = String(data?.faggruppe_navn ?? '').trim();
+                const fagnavn = String(data?.fagnavn ?? '').trim();
+                const lærer = String(data?.lærer ?? '').trim();
+                if (!elev_id || !faggruppe_navn) {
+                    return { error: 'Elev og faggruppenavn er påkrevd.' };
+                }
+                const existing = db.prepare('SELECT tilrettelegging_id FROM tilrettelegginger WHERE elev_id = ? AND faggruppe_navn = ?').get(elev_id, faggruppe_navn);
+                if (existing) {
+                    return { error: 'Eleven er allerede registrert i denne faggruppen.' };
+                }
                 const stmt = db.prepare(`INSERT INTO tilrettelegginger (elev_id, faggruppe_navn, fagnavn, lærer, ekstra_tid, skjermet_plass, opplest_oppgave, kommentar) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
                 const result = stmt.run(elev_id, faggruppe_navn, fagnavn, lærer, 0, 0, 0, "");
                 return { id: result.lastInsertRowid };
@@ -115,12 +125,76 @@ module.exports = function(db) {
         },
         updateTilrettelegging(id, data) {
             try {
-                const { ekstra_tid, skjermet_plass, opplest_oppgave, kommentar } = data;
-                const stmt = db.prepare(`UPDATE tilrettelegginger SET ekstra_tid = ?, skjermet_plass = ?, opplest_oppgave = ?, kommentar = ? WHERE tilrettelegging_id = ?`);
-                const result = stmt.run(ekstra_tid ? 1 : 0, skjermet_plass ? 1 : 0, opplest_oppgave ? 1 : 0, kommentar, id);
+                const existing = db.prepare('SELECT * FROM tilrettelegginger WHERE tilrettelegging_id = ?').get(id);
+                if (!existing) {
+                    return { error: 'Tilrettelegging ikke funnet.' };
+                }
+                const faggruppe_navn = data.faggruppe_navn !== undefined
+                    ? String(data.faggruppe_navn ?? '').trim()
+                    : existing.faggruppe_navn;
+                if (!faggruppe_navn) {
+                    return { error: 'Faggruppenavn kan ikke være tomt.' };
+                }
+                if (faggruppe_navn !== existing.faggruppe_navn) {
+                    const duplicate = db.prepare(
+                        'SELECT tilrettelegging_id FROM tilrettelegginger WHERE elev_id = ? AND faggruppe_navn = ? AND tilrettelegging_id != ?'
+                    ).get(existing.elev_id, faggruppe_navn, id);
+                    if (duplicate) {
+                        return { error: 'Eleven er allerede registrert i denne faggruppen.' };
+                    }
+                }
+                const fagnavn = data.fagnavn !== undefined ? String(data.fagnavn ?? '').trim() : existing.fagnavn;
+                const lærer = data.lærer !== undefined ? String(data.lærer ?? '').trim() : existing.lærer;
+                const ekstra_tid = data.ekstra_tid !== undefined ? (data.ekstra_tid ? 1 : 0) : existing.ekstra_tid;
+                const skjermet_plass = data.skjermet_plass !== undefined ? (data.skjermet_plass ? 1 : 0) : existing.skjermet_plass;
+                const opplest_oppgave = data.opplest_oppgave !== undefined ? (data.opplest_oppgave ? 1 : 0) : existing.opplest_oppgave;
+                const kommentar = data.kommentar !== undefined ? data.kommentar : existing.kommentar;
+
+                const stmt = db.prepare(`
+                    UPDATE tilrettelegginger
+                    SET faggruppe_navn = ?, fagnavn = ?, lærer = ?,
+                        ekstra_tid = ?, skjermet_plass = ?, opplest_oppgave = ?, kommentar = ?
+                    WHERE tilrettelegging_id = ?
+                `);
+                const result = stmt.run(faggruppe_navn, fagnavn, lærer, ekstra_tid, skjermet_plass, opplest_oppgave, kommentar, id);
                 return { changes: result.changes };
             } catch (error) {
                 console.error(`Feil i updateTilrettelegging:`, error);
+                return { error: error.message };
+            }
+        },
+        renameFaggruppe({ oldName, newName }) {
+            try {
+                const gammeltNavn = String(oldName ?? '').trim();
+                const nyttNavn = String(newName ?? '').trim();
+                if (!gammeltNavn || !nyttNavn) {
+                    return { error: 'Faggruppenavn kan ikke være tomt.' };
+                }
+                if (gammeltNavn === nyttNavn) {
+                    return { success: true, changes: 0, newName: nyttNavn };
+                }
+
+                const renameTransaction = db.transaction(() => {
+                    const countOld = db.prepare('SELECT COUNT(*) AS c FROM tilrettelegginger WHERE faggruppe_navn = ?').get(gammeltNavn).c;
+                    if (countOld === 0) {
+                        return { error: 'Fant ingen oppføringer for denne faggruppen.' };
+                    }
+                    const overlap = db.prepare(`
+                        SELECT 1 FROM tilrettelegginger a
+                        JOIN tilrettelegginger b ON a.elev_id = b.elev_id
+                        WHERE a.faggruppe_navn = ? AND b.faggruppe_navn = ?
+                        LIMIT 1
+                    `).get(gammeltNavn, nyttNavn);
+                    if (overlap) {
+                        return { error: 'Kan ikke endre navn fordi én eller flere elever allerede finnes i målfaggruppen.' };
+                    }
+                    const result = db.prepare('UPDATE tilrettelegginger SET faggruppe_navn = ? WHERE faggruppe_navn = ?').run(nyttNavn, gammeltNavn);
+                    return { success: true, changes: result.changes, newName: nyttNavn };
+                });
+
+                return renameTransaction();
+            } catch (error) {
+                console.error(`Feil i renameFaggruppe:`, error);
                 return { error: error.message };
             }
         },

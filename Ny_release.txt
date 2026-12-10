@@ -94,3 +94,8 @@ v1.3.0
 - Slått på PRAGMA foreign_keys = ON i SQLite (kaskadesletting ved sletting av elev).
 - Rettet feil i globale avkrysningsbokser, URL-encoding, faggruppesøk, duplikatsjekk ved Excel-import og filimport (webUtils.getPathForFile).
 - Fjernet lokal tilrettelegging.db fra installasjonspakken, flyttet versjonsbadge til React, og ryddet bort ubrukte filer og npm-pakker.
+---------------------------------------------------------
+v1.3.1
+
+- Lagt til funksjon («Endre navn») i Faggruppevisning for å redigere faggruppenavn.
+- Lagt til duplikatvern ved tillegg/navneendring av faggrupper i databasen.
